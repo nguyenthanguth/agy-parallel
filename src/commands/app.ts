@@ -6,9 +6,17 @@ import { handleError } from '../utils/cli-helpers.js';
 import { WindowsContext } from '../windows/runner.js';
 import { usageOf, winRemove } from './windows.js';
 
+/**
+ * The program and arguments that open `url` in the default browser. On Windows, explorer.exe opens the Documents
+ * folder for an address with a query (`?t=...`), so the URL protocol handler is called directly.
+ */
+export function browserCommand(platform: NodeJS.Platform, url: string): [string, string[]] {
+  if (platform === 'win32') return ['rundll32.exe', ['url.dll,FileProtocolHandler', url]];
+  return [platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+}
+
 function openInBrowser(url: string): void {
-  const [cmd, args] =
-    process.platform === 'win32' ? ['explorer.exe', [url]] : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  const [cmd, args] = browserCommand(process.platform, url);
   spawn(cmd, args, { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 }
 
