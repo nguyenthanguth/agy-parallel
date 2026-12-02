@@ -1,7 +1,8 @@
-import { mkdir, readdir, lstat, symlink, rm, unlink } from 'fs/promises';
+import { mkdir, readdir, lstat, symlink, rm, unlink, copyFile } from 'fs/promises';
 import { join } from 'path';
 import { SymlinkEngine } from './SymlinkEngine.js';
 import { AgyParallelError } from '../utils/errors.js';
+import { buildWindowsEnv } from '../windows/container.js';
 
 export const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 
@@ -52,6 +53,21 @@ export class IsolatedHome {
     return home;
   }
 
+  // Windows: no links to the real home (a link needs a privilege and an AppContainer could not follow it) and no shared
+  // items. The login folder is created; with sandbox the folders the container's programs write to as well (APPDATA,
+  // LOCALAPPDATA, TEMP). The user's .gitconfig is copied once, since git looks for it under the moved HOME.
+  async prepareWindows(name: string, sandbox = false): Promise<string> {
+    this.assertValidName(name);
+    const home = this.homeDir(name);
+    const dirs = [join('.gemini', 'antigravity-cli')];
+    if (sandbox) dirs.push(join('AppData', 'Roaming'), join('AppData', 'Local'), 'tmp');
+    for (const d of dirs) await mkdir(join(home, d), { recursive: true });
+    await copyFile(join(this.realHome, '.gitconfig'), join(home, '.gitconfig'), 1 /* COPYFILE_EXCL */).catch(err => {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && (err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    });
+    return home;
+  }
+
   // Symlink the user's dotfiles into the isolated HOME so child tools (git, ssh,
   // gh, node, claude...) still find their config. Existing entries are never touched.
   private async passthrough(home: string): Promise<void> {
@@ -76,7 +92,11 @@ export class IsolatedHome {
     name: string,
     base: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
+    sandbox = false,
   ): NodeJS.ProcessEnv {
+    if (platform === 'win32') {
+      return buildWindowsEnv(base, { home: this.homeDir(name), realHome: this.realHome, profile: name, sandbox });
+    }
     const env: NodeJS.ProcessEnv = {
       ...base,
       HOME: this.homeDir(name),

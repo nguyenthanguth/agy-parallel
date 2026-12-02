@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { execCommand, listCommand, removeCommand, doctorCommand } from '../commands/exec.js';
+import { loginCommand, usageCommand, pickCommand } from '../commands/windows-cli.js';
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -18,7 +19,7 @@ for (const name of ['exec', 'run'] as const) {
     .command(`${name} <name>`)
     .description(
       name === 'exec'
-        ? 'Run agy in the isolated HOME of profile <name> (created on first use)'
+        ? 'Run agy in the isolated HOME of profile <name> (created on first use); Windows: a plain process with the profile HOME; --dir <folder> is its working folder; --sandbox runs it in the profile AppContainer (--grant <folder> adds folders it may write to)'
         : 'Alias of exec',
     );
   cmd.allowUnknownOption(true);
@@ -26,6 +27,22 @@ for (const name of ['exec', 'run'] as const) {
     execCommand(profile, c.args.slice(1));
   });
 }
+
+program
+  .command('login <name>')
+  .description('Windows: sign in profile <name> in agy; --sandbox does it inside the AppContainer (paste the code here)')
+  .option('--sandbox', 'Run in the profile AppContainer')
+  .action(loginCommand);
+
+program
+  .command('usage [name]')
+  .description('Windows: quota left (weekly, 5-hour) of each logged-in profile, or of <name>')
+  .action(usageCommand);
+
+program
+  .command('pick')
+  .description('Windows: print the logged-in idle profile with the most 5-hour quota left')
+  .action(pickCommand);
 
 program.command('list').alias('ls').description('List profiles and whether each is logged in').action(listCommand);
 
