@@ -5,7 +5,7 @@ import { IsolatedHome } from '../core/IsolatedHome.js';
 import { AgyParallelError } from '../utils/errors.js';
 import { handleError } from '../utils/cli-helpers.js';
 import { WindowsContext } from '../windows/runner.js';
-import { winDiagnose, winExec, winList, winRemove } from './windows.js';
+import { winDiagnose, winExec, winGlobalChecks, winList, winRemove } from './windows.js';
 
 const dataDir = () => join(homedir(), '.agy-parallel');
 const isolated = () => new IsolatedHome(dataDir(), homedir());
@@ -80,6 +80,12 @@ export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
     }
 
     let bad = false;
+    if (win) {
+      for (const i of winGlobalChecks()) {
+        bad = true;
+        process.stderr.write(`ERROR: ${i}\n`);
+      }
+    }
     for (const { name } of homes) {
       if (opts.fix && !win) await iso.repair(name);
       const issues = win ? await winDiagnose(win, name) : await iso.diagnose(name);

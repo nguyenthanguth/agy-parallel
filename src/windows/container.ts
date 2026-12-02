@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { delimiter, dirname, join, resolve, win32 } from 'node:path';
 import { existsSync } from 'node:fs';
+import { AgyParallelError } from '../utils/errors.js';
 import { helperCall } from './helper.js';
 
 /** The AppContainer that holds profile <name>: `agyp.<name>`. */
@@ -32,30 +33,51 @@ export interface WindowsEnvOptions {
   /** The real user profile folder; the NuGet cache stays there, shared. */
   realHome: string;
   profile: string;
+  /** Run in the AppContainer (--sandbox): the profile folder also holds APPDATA, LOCALAPPDATA and TEMP. */
+  sandbox?: boolean;
 }
 
 /**
- * The environment agy runs with inside the container. Everything a program writes by default goes under the profile's
- * HOME (the container may touch nothing else); the NuGet package cache is the one shared folder, so `dotnet build`
- * does not download the world again for every profile.
+ * The environment agy runs with. Both modes set HOME and USERPROFILE to the profile folder (that is where agy looks for
+ * its login) and `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, which keeps the login in that folder's file and never in the
+ * Windows credential store; and `AGY_CLI_DISABLE_AUTO_UPDATE=1`. Both variables are agy's own and may change between
+ * agy versions. The NuGet package cache stays the real one (USERPROFILE moved, its default would not).
+ *
+ * In the AppContainer (--sandbox) everything else a program writes by default goes under the profile folder too, since
+ * the container may touch nothing else. In plain mode the rest of the environment is yours.
  */
 export function buildWindowsEnv(base: NodeJS.ProcessEnv, o: WindowsEnvOptions): NodeJS.ProcessEnv {
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...base,
     HOME: o.home,
     USERPROFILE: o.home,
-    APPDATA: win32.join(o.home, 'AppData', 'Roaming'),
-    LOCALAPPDATA: win32.join(o.home, 'AppData', 'Local'),
-    TEMP: win32.join(o.home, 'tmp'),
-    TMP: win32.join(o.home, 'tmp'),
-    DOTNET_CLI_HOME: o.home,
     NUGET_PACKAGES: base.NUGET_PACKAGES ?? nugetPackagesDir(o.realHome),
-    // Keep the login in the profile's own file: never the Windows credential store, and no self-update from inside a profile.
     AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
     AGY_CLI_DISABLE_AUTO_UPDATE: '1',
     AGY_PARALLEL_REAL_HOME: o.realHome,
     AGY_PARALLEL_PROFILE: o.profile,
   };
+  if (o.sandbox) {
+    env.APPDATA = win32.join(o.home, 'AppData', 'Roaming');
+    env.LOCALAPPDATA = win32.join(o.home, 'AppData', 'Local');
+    env.TEMP = win32.join(o.home, 'tmp');
+    env.TMP = win32.join(o.home, 'tmp');
+    env.DOTNET_CLI_HOME = o.home;
+  }
+  return env;
+}
+
+/**
+ * The guard in front of every plain-mode run: agy with a profile HOME but without the force-file variable would read
+ * and could rewrite the real Windows login. Throws unless the environment is the profile's.
+ */
+export function assertProfileEnv(env: NodeJS.ProcessEnv, home: string, profile: string): void {
+  const need = (ok: boolean, what: string): void => {
+    if (!ok) throw new AgyParallelError('ERR_UNSAFE_ENV', { name: profile, what });
+  };
+  need(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1', 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1');
+  need(env.HOME === home, `HOME=${home}`);
+  need(env.USERPROFILE === home, `USERPROFILE=${home}`);
 }
 
 export const nugetPackagesDir = (realHome: string): string => win32.join(realHome, '.nuget', 'packages');

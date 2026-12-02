@@ -5,7 +5,9 @@ export type ErrorCode =
   | 'ERR_REMOVE_NEEDS_CONFIRM'
   | 'ERR_DIR_NOT_FOUND'
   | 'ERR_WINDOWS_ONLY'
-  | 'ERR_NO_FREE_PROFILE';
+  | 'ERR_NO_FREE_PROFILE'
+  | 'ERR_UNSAFE_ENV'
+  | 'ERR_GRANT_NEEDS_SANDBOX';
 
 const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_AGY_NOT_FOUND: "`agy` không tìm thấy trong PATH. Cài đặt `agy` và đảm bảo nó có trong PATH.",
@@ -15,6 +17,8 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_DIR_NOT_FOUND: "The folder '{dir}' does not exist.",
   ERR_WINDOWS_ONLY: "`agyp {command}` is for Windows. On macOS and Linux use `agyp exec <name>`; the first run asks you to sign in.",
   ERR_NO_FREE_PROFILE: 'No profile is logged in, idle and reporting its quota. See `agyp usage` and `agyp list`.',
+  ERR_UNSAFE_ENV: 'Refusing to start agy: the environment for profile {name} lacks {what}. Without it agy could use your real Windows login (Credential Manager).',
+  ERR_GRANT_NEEDS_SANDBOX: '--grant gives folders to the AppContainer, so it needs --sandbox. Without --sandbox agy runs as you and can already reach them.',
 };
 
 export class AgyParallelError extends Error {

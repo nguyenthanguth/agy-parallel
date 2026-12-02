@@ -30,13 +30,19 @@ describe('IsolatedHome.buildEnv() for win32', () => {
 });
 
 describe('IsolatedHome.prepareWindows()', () => {
-  it('creates the folders agy and the build tools write to, with no links to the real home', async () => {
+  it('creates only the login folder by default, with no links to the real home', async () => {
     await writeFile(join(realHome, '.ssh'), 'not linked');
     const home = await iso.prepareWindows('acc2');
+    expect((await lstat(join(home, '.gemini', 'antigravity-cli'))).isDirectory()).toBe(true);
+    await expect(lstat(join(home, 'tmp'))).rejects.toThrow();
+    await expect(lstat(join(home, '.ssh'))).rejects.toThrow();
+  });
+
+  it('with sandbox also creates the folders the container writes to', async () => {
+    const home = await iso.prepareWindows('acc2', true);
     for (const d of [join('.gemini', 'antigravity-cli'), join('AppData', 'Roaming'), join('AppData', 'Local'), 'tmp']) {
       expect((await lstat(join(home, d))).isDirectory()).toBe(true);
     }
-    await expect(lstat(join(home, '.ssh'))).rejects.toThrow();
   });
 
   it('copies .gitconfig once and never overwrites the profile copy', async () => {

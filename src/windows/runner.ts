@@ -9,6 +9,7 @@ import { TokenGuard } from '../core/TokenGuard.js';
 import { AgyParallelError } from '../utils/errors.js';
 import {
   agyInstallDir,
+  assertProfileEnv,
   buildCommandLine,
   containerName,
   findAgy,
@@ -44,9 +45,11 @@ export class WindowsContext {
 }
 
 export interface RunOptions {
-  /** Working folder of agy, and the folder it may write to (full control, recursive). Default: the current folder, with no grant. */
+  /** Working folder of agy. With sandbox it is also the folder the container may write to (full control, recursive). Default: the current folder. */
   dir?: string;
-  /** More folders to give the container full control of. */
+  /** Run in the profile's AppContainer instead of as a plain process. */
+  sandbox?: boolean;
+  /** More folders to give the container full control of (sandbox only). */
   grants?: string[];
   stdio: StdioOptions;
   /** Count this run as a job of the profile (for `agyp pick`). */
@@ -74,45 +77,52 @@ async function recordGrants(ctx: WindowsContext, profile: string, paths: string[
 }
 
 /**
- * Run agy as profile <name> inside its AppContainer: create the container and grant it what it needs (once; the helper
- * skips what is already granted), put a lost login back, run, and keep a copy of the login afterwards.
+ * Run agy as profile <name>. By default as a plain process of yours with the profile's HOME and USERPROFILE and the
+ * force-file variable (so its login is the profile's file, not the Windows credential store); with `sandbox` inside
+ * the profile's AppContainer, which is created and given what it needs (once; the helper skips what is already
+ * granted). A lost login file is put back before the run and a copy of it kept afterwards.
  */
 export async function runAgy(ctx: WindowsContext, name: string, agyArgs: string[], o: RunOptions): Promise<RunResult> {
-  const home = await ctx.iso.prepareWindows(name);
+  const sandbox = o.sandbox === true;
+  if (!sandbox && (o.grants ?? []).length > 0) throw new AgyParallelError('ERR_GRANT_NEEDS_SANDBOX');
+  const home = await ctx.iso.prepareWindows(name, sandbox);
   const agy = findAgy();
   if (!agy) throw new AgyParallelError('ERR_AGY_NOT_FOUND');
-  const helper = await ensureHelper();
 
   const dir = o.dir ? resolve(o.dir) : process.cwd();
   if (o.dir && !existsSync(dir)) throw new AgyParallelError('ERR_DIR_NOT_FOUND', { dir });
-  const grants: Grant[] = [
-    { mode: 'rx', path: agyInstallDir(agy) },
-    { mode: 'f', path: home },
-    { mode: 'm', path: nugetPackagesDir(ctx.realHome) },
-  ];
-  const writable = [...(o.dir ? [dir] : []), ...(o.grants ?? []).map(g => resolve(g))];
-  if (o.dir) {
-    const common = await gitCommonDir(dir);
-    if (common) writable.push(common);
+  const env = ctx.iso.buildEnv(name, process.env, 'win32', sandbox);
+  assertProfileEnv(env, home, name);
+  const helper = sandbox ? await ensureHelper() : null;
+  if (sandbox) {
+    const grants: Grant[] = [
+      { mode: 'rx', path: agyInstallDir(agy) },
+      { mode: 'f', path: home },
+      { mode: 'm', path: nugetPackagesDir(ctx.realHome) },
+    ];
+    const writable = [...(o.dir ? [dir] : []), ...(o.grants ?? []).map(g => resolve(g))];
+    if (o.dir) {
+      const common = await gitCommonDir(dir);
+      if (common) writable.push(common);
+    }
+    for (const w of writable) grants.push({ mode: 'f', path: w });
+    await prepareContainer(name, grants);
+    await recordGrants(ctx, name, writable);
   }
-  for (const w of writable) grants.push({ mode: 'f', path: w });
-  await prepareContainer(name, grants);
-  await recordGrants(ctx, name, writable);
 
   if (await ctx.guard.restoreIfMissing(name, home)) {
-    process.stderr.write(`agyp: the login file of ${name} was missing; put back the copy kept after its last run
-`);
+    process.stderr.write(`agyp: the login file of ${name} was missing; put back the copy kept after its last run\n`);
   }
   const release = o.track ? await ctx.jobs.register(name, dir) : async () => {};
   try {
-    const env = ctx.iso.buildEnv(name, process.env, 'win32');
-    const commandLine = buildCommandLine(agy, agyArgs);
     return await new Promise<RunResult>((resolveRun, reject) => {
-      const child = spawn(helper, ['run', containerName(name), dir, commandLine], {
-        stdio: o.stdio,
-        env,
-        windowsHide: true,
-      });
+      const child = helper
+        ? spawn(helper, ['run', containerName(name), dir, buildCommandLine(agy, agyArgs)], {
+            stdio: o.stdio,
+            env,
+            windowsHide: true,
+          })
+        : spawn(agy, agyArgs, { stdio: o.stdio, env, cwd: dir });
       let stdout = '';
       let stderr = '';
       child.stdout?.on('data', (d: Buffer) => {

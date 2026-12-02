@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loggedInEmail, tokenPath } from '../core/TokenGuard.js';
 import { formatUsageTable, parseUsage, pickProfile, type PickCandidate, type UsageRow } from '../core/Usage.js';
@@ -12,28 +12,48 @@ import { parseExecArgs } from './args.js';
 
 const URL_RE = /https:\/\/accounts\.google\.com\/\S+/;
 
-/** `agyp exec <name> [--dir <path>] [agy args...]` on Windows: agy inside the profile's AppContainer, here in this terminal. */
+/**
+ * `agyp exec <name> [--sandbox] [--dir <path>] [agy args...]` on Windows: agy here in this terminal, as a plain process
+ * with the profile's HOME, or with --sandbox inside the profile's AppContainer.
+ */
 export async function winExec(ctx: WindowsContext, name: string, rest: string[]): Promise<number> {
   const a = parseExecArgs(rest);
-  const r = await runAgy(ctx, name, a.agyArgs, { dir: a.dir, grants: a.grants, stdio: 'inherit', track: true });
+  const r = await runAgy(ctx, name, a.agyArgs, { dir: a.dir, grants: a.grants, sandbox: a.sandbox, stdio: 'inherit', track: true });
   return r.code;
 }
 
-/** Open a URL in the default browser from outside the container (rundll32 takes the URL as one argument, no shell). */
+/** Open a URL in the default browser (rundll32 takes the URL as one argument, no shell). */
 function openBrowser(url: string): void {
   spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref();
 }
 
 /**
- * `agyp login <name>`. agy cannot open a browser from inside the container, so it is started in print mode, which prints
- * the sign-in URL and waits 60 seconds for the authorization code pasted into this terminal. The URL is copied to
- * HOME\login-url.txt and opened in the default browser from here, outside the container.
+ * `agyp login <name> [--sandbox]`. Plain mode starts agy's own interactive screen, which opens the sign-in page in the
+ * browser itself, shows the URL in case it cannot, and has no time limit. In the AppContainer agy cannot open a browser,
+ * so it is started in print mode, which prints the sign-in URL and waits 60 seconds for the authorization code pasted
+ * into this terminal; the URL is copied to HOMElogin-url.txt and opened in the default browser from here.
  */
-export async function winLogin(ctx: WindowsContext, name: string): Promise<number> {
-  const home = await ctx.iso.prepareWindows(name);
+export async function winLogin(ctx: WindowsContext, name: string, sandbox = false): Promise<number> {
+  const home = await ctx.iso.prepareWindows(name, sandbox);
   const email = await loggedInEmail(home);
   if (email) {
-    process.stdout.write(`${name} is already logged in as ${email}. To sign in as another account: agyp remove ${name} --yes, then agyp login ${name}.\n`);
+    process.stdout.write(`${name} is already logged in as ${email}. To sign in as another account: agyp remove ${name} --yes, then agyp login ${name}.
+`);
+    return 0;
+  }
+  if (!sandbox) {
+    process.stdout.write(`Sign in with the account for this profile in the page agy opens, then leave agy with /exit.
+`);
+    const r = await runAgy(ctx, name, [], { stdio: 'inherit' });
+    const now = await loggedInEmail(home);
+    if (!now) {
+      process.stderr.write(`agyp: ${name} is still not logged in. Run agyp login ${name} again.
+`);
+      return r.code || 1;
+    }
+    process.stdout.write(`
+${name} is logged in as ${now}.
+`);
     return 0;
   }
   let opened = false;
@@ -52,6 +72,7 @@ export async function winLogin(ctx: WindowsContext, name: string): Promise<numbe
     process.stdout.write(`\nagyp: ${browser ? 'opened the sign-in page in your browser; ' : ''}the URL is also in ${file}\n`);
   };
   const r = await runAgy(ctx, name, ['-p', 'Reply with the single word OK.'], {
+    sandbox: true,
     stdio: ['inherit', 'pipe', 'pipe'],
     onStdout: chunk => {
       process.stdout.write(chunk);
@@ -137,32 +158,63 @@ export async function winRemove(ctx: WindowsContext, name: string): Promise<void
   await ctx.iso.remove(name);
 }
 
+/** The agy version agyp was tried with; the force-file variable it relies on is agy's own and may change. */
+export const TESTED_AGY_VERSION = '1.5.22';
+
+/** Output of `agy --version`, or null. It does not touch any login. */
+function agyVersion(): string | null {
+  const agy = findAgy();
+  if (!agy) return null;
+  const r = spawnSync(agy, ['--version'], { encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+/** Windows checks that do not belong to one profile: the agy version, and that your own login is still in place. */
+export function winGlobalChecks(): string[] {
+  const issues: string[] = [];
+  const v = agyVersion();
+  if (v === null) issues.push('agy was not found on PATH');
+  else if (v !== TESTED_AGY_VERSION) {
+    issues.push(
+      `agy is ${v}, agyp was tried with ${TESTED_AGY_VERSION}; AGY_CLI_FORCE_FILE_TOKEN_STORAGE is agy-internal and may behave differently: check that your own agy account is unchanged after a profile run`,
+    );
+  }
+  // Report only: agyp never reads, writes or deletes the entry.
+  const keys = spawnSync('cmdkey', ['/list'], { encoding: 'utf8' });
+  if (keys.status !== 0 || !keys.stdout.includes('target=gemini:antigravity')) {
+    issues.push(
+      'your own agy login (Credential Manager target gemini:antigravity) is not there; agyp never touches it, so agy was signed out some other way',
+    );
+  }
+  return issues;
+}
+
 /**
- * Windows checks for one profile: the container exists, it holds the grants, the token is there (or there is a backup
- * to restore it from), and no run of agy outside the container ever used this HOME (its log would show the keyring
- * answering, which would also have deleted the token file; see README).
+ * Windows checks for one profile: the token is there (or there is a backup to restore it from), no run of agy outside
+ * agyp ever used this HOME without the force-file variable (its log would show the keyring answering, which would also
+ * have deleted the token file; see README), and, when the profile was ever run with --sandbox, that its container
+ * exists and holds its grants.
  */
 export async function winDiagnose(ctx: WindowsContext, name: string): Promise<string[]> {
   const issues: string[] = [];
   const container = containerName(name);
   const home = ctx.iso.homeDir(name);
-  const found = await helperCall(['find', container]);
-  if (found.code !== 0) {
-    issues.push(`container ${container} does not exist (it is created by the next agyp exec ${name})`);
-    return issues;
-  }
-  const agy = findAgy();
-  const wants = [
-    ...(agy ? [`rx=${agyInstallDir(agy)}`] : []),
-    `f=${home}`,
-    ...(existsSync(nugetPackagesDir(ctx.realHome)) ? [`m=${nugetPackagesDir(ctx.realHome)}`] : []),
-  ];
-  const check = await helperCall(['check', container, ...wants]);
-  if ((await helperCall(['winsta', container, 'check'])).stdout.startsWith('missing')) {
-    issues.push(`container ${container} may not create desktops (agy's command tool fails with CreateDesktop: Access is denied; the next agyp exec grants it again)`);
-  }
-  for (const line of check.stdout.split(/\r?\n/)) {
-    if (line.startsWith('missing ')) issues.push(`container ${container} has no access to ${line.slice(8)}`);
+  // No helper (no csc.exe) means no container was ever made here.
+  const found = await helperCall(['find', container]).catch(() => ({ code: 1, stdout: '', stderr: '' }));
+  if (found.code === 0) {
+    const agy = findAgy();
+    const wants = [
+      ...(agy ? [`rx=${agyInstallDir(agy)}`] : []),
+      `f=${home}`,
+      ...(existsSync(nugetPackagesDir(ctx.realHome)) ? [`m=${nugetPackagesDir(ctx.realHome)}`] : []),
+    ];
+    const check = await helperCall(['check', container, ...wants]);
+    if ((await helperCall(['winsta', container, 'check'])).stdout.startsWith('missing')) {
+      issues.push(`container ${container} may not create desktops (the next --sandbox run grants it again)`);
+    }
+    for (const line of check.stdout.split(/\r?\n/)) {
+      if (line.startsWith('missing ')) issues.push(`container ${container} has no access to ${line.slice(8)}`);
+    }
   }
   if (!existsSync(tokenPath(home))) {
     const hasBackup = existsSync(ctx.guard.backupPath(name));
@@ -176,7 +228,7 @@ export async function winDiagnose(ctx: WindowsContext, name: string): Promise<st
       !text.includes('Failed to load stored token from keyring') &&
       !text.includes('Using file-based token storage')
     ) {
-      issues.push(`${f}: agy ran with this HOME outside the container and used the Windows credential store (it can delete this profile's token file)`);
+      issues.push(`${f}: agy ran with this HOME without AGY_CLI_FORCE_FILE_TOKEN_STORAGE and used the Windows credential store (it can delete this profile's token file)`);
     }
   }
   return issues;

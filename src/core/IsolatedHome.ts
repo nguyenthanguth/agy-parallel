@@ -53,20 +53,15 @@ export class IsolatedHome {
     return home;
   }
 
-  // Windows: the profile runs inside an AppContainer, which can reach nothing outside its HOME, so there are no links
-  // to the real home (it could not follow them) and no shared items. The folders agy and the build tools write to are
-  // created, and the user's .gitconfig is copied once so git inside the container knows who commits.
-  async prepareWindows(name: string): Promise<string> {
+  // Windows: no links to the real home (a link needs a privilege and an AppContainer could not follow it) and no shared
+  // items. The login folder is created; with sandbox the folders the container's programs write to as well (APPDATA,
+  // LOCALAPPDATA, TEMP). The user's .gitconfig is copied once, since git looks for it under the moved HOME.
+  async prepareWindows(name: string, sandbox = false): Promise<string> {
     this.assertValidName(name);
     const home = this.homeDir(name);
-    for (const d of [
-      join('.gemini', 'antigravity-cli'),
-      join('AppData', 'Roaming'),
-      join('AppData', 'Local'),
-      'tmp',
-    ]) {
-      await mkdir(join(home, d), { recursive: true });
-    }
+    const dirs = [join('.gemini', 'antigravity-cli')];
+    if (sandbox) dirs.push(join('AppData', 'Roaming'), join('AppData', 'Local'), 'tmp');
+    for (const d of dirs) await mkdir(join(home, d), { recursive: true });
     await copyFile(join(this.realHome, '.gitconfig'), join(home, '.gitconfig'), 1 /* COPYFILE_EXCL */).catch(err => {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && (err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     });
@@ -97,9 +92,10 @@ export class IsolatedHome {
     name: string,
     base: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
+    sandbox = false,
   ): NodeJS.ProcessEnv {
     if (platform === 'win32') {
-      return buildWindowsEnv(base, { home: this.homeDir(name), realHome: this.realHome, profile: name });
+      return buildWindowsEnv(base, { home: this.homeDir(name), realHome: this.realHome, profile: name, sandbox });
     }
     const env: NodeJS.ProcessEnv = {
       ...base,
