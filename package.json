@@ -1,6 +1,6 @@
 {
   "name": "agy-parallel",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run several Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per account; a Windows-focused fork of agy-switcher",
   "author": "Nguyen Thang",
   "contributors": [
