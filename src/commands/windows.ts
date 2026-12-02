@@ -144,11 +144,16 @@ export async function winList(ctx: WindowsContext): Promise<void> {
     process.stdout.write('No profiles yet. Create one with: agyp login <name>\n');
     return;
   }
-  process.stdout.write('NAME'.padEnd(12) + 'ACCOUNT'.padEnd(34) + 'JOBS\n');
+  const rows: [string, string, number][] = [];
   for (const h of homes) {
     const email = h.loggedIn ? ((await loggedInEmail(ctx.iso.homeDir(h.name))) ?? 'yes') : 'not logged in';
-    const jobs = (await ctx.jobs.running(h.name)).length;
-    process.stdout.write(h.name.padEnd(12) + email.padEnd(34) + jobs + '\n');
+    rows.push([h.name, email, (await ctx.jobs.running(h.name)).length]);
+  }
+  const nameWidth = Math.max(4, ...rows.map(r => r[0].length)) + 2;
+  const emailWidth = Math.max(7, ...rows.map(r => r[1].length)) + 2;
+  process.stdout.write('NAME'.padEnd(nameWidth) + 'ACCOUNT'.padEnd(emailWidth) + 'JOBS\n');
+  for (const [name, email, jobs] of rows) {
+    process.stdout.write(name.padEnd(nameWidth) + email.padEnd(emailWidth) + jobs + '\n');
   }
 }
 
