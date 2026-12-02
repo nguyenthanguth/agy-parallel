@@ -1,6 +1,6 @@
 {
   "name": "agy-parallel",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Run several Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per account; a Windows-focused fork of agy-switcher",
   "author": "Nguyen Thang",
   "contributors": [
@@ -26,7 +26,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').copyFileSync('src/app/page.html', 'dist/app/page.html')\"",
     "dev": "tsx watch src/cli/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",

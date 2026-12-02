@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { execCommand, listCommand, removeCommand, doctorCommand } from '../commands/exec.js';
 import { loginCommand, usageCommand, pickCommand } from '../commands/windows-cli.js';
+import { appCommand } from '../commands/app.js';
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -42,6 +43,13 @@ program
   .command('pick')
   .description('Windows: print the logged-in idle profile with the most 5-hour quota left')
   .action(pickCommand);
+
+program
+  .command('app')
+  .description('A page on 127.0.0.1 to see the profiles, their quota, and to sign in or remove them (Ctrl+C stops it)')
+  .option('--port <n>', 'Port to listen on (default: a free one)')
+  .option('--no-open', 'Print the address but do not open the browser')
+  .action(appCommand);
 
 program.command('list').alias('ls').description('List profiles and whether each is logged in').action(listCommand);
 

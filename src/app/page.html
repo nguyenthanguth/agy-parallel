@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agyp profiles</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f5fd0; --ok: #2e8540; --warn: #b7791f; --bad: #c0392b; --track: #ecece7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141413; --panel: #1d1d1b; --text: #ececea; --muted: #9b9b95; --line: #2f2f2c;
+      --accent: #7aa2ff; --ok: #4cb36a; --warn: #e0a440; --bad: #ef6b5b; --track: #2a2a27;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .spacer { flex: 1; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  tr:last-child td { border-bottom: 0; }
+  td.name { font-weight: 600; word-break: break-all; }
+  td.email { word-break: break-all; }
+  .num { font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: var(--track); border-radius: 4px; overflow: hidden; margin: 4px 0 2px; min-width: 90px; }
+  .bar > span { display: block; height: 100%; }
+  .small { font-size: 12px; }
+  button, input { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
+  input { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 180px; }
+  .actions { white-space: nowrap; }
+  .actions button + button { margin-left: 6px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px; border-top: 1px solid var(--line); }
+  #msg { min-height: 20px; margin: 10px 2px 0; }
+  #msg.err { color: var(--bad); }
+  .empty { padding: 20px 12px; }
+  @media (max-width: 720px) {
+    thead { display: none; }
+    tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    td { border: 0; padding: 2px 0; }
+    td.name, td.email, td.actions { grid-column: 1 / -1; }
+    td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>agyp profiles</h1>
+    <span class="muted small" id="updated"></span>
+    <span class="spacer"></span>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <div class="panel">
+    <table>
+      <thead><tr><th>Profile</th><th>Account</th><th>Jobs</th><th>Weekly</th><th>5-hour</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <form id="add">
+      <label for="newname">Add profile</label>
+      <input id="newname" maxlength="32" placeholder="name" autocomplete="off" spellcheck="false">
+      <button class="primary" type="submit">Login</button>
+      <span class="muted small">Opens a console window where agy signs the new profile in.</span>
+    </form>
+  </div>
+  <div id="msg" class="small"></div>
+</main>
+<script>
+"use strict";
+const token = new URLSearchParams(location.search).get("t") || "";
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+const REFRESH_MS = 5 * 60 * 1000;
+const POLL_MS = 4000;
+const POLL_FOR_MS = 15 * 60 * 1000;
+let profiles = null;
+let windows = true;
+const usage = new Map();      // name -> { state: "loading" | "done" | "error", quota, error }
+const waiting = new Map();    // name -> time the login window was opened
+let busy = false;
+
+async function api(path, body) {
+  const init = { headers: { "X-Agyp-Token": token } };
+  if (body) {
+    init.method = "POST";
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const r = await fetch(path, init);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || "HTTP " + r.status);
+  return data;
+}
+
+function say(text, isError) {
+  const m = document.getElementById("msg");
+  m.textContent = text || "";
+  m.className = "small" + (isError ? " err" : "");
+}
+
+function el(tag, props, children) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  for (const c of children || []) e.append(c);
+  return e;
+}
+
+function when(iso) {
+  if (!iso) return "";
+  const t = new Date(iso);
+  const mins = Math.max(0, Math.round((t - Date.now()) / 60000));
+  const left = mins >= 1440 ? Math.floor(mins / 1440) + " d " + Math.floor((mins % 1440) / 60) + " h"
+    : mins >= 60 ? Math.floor(mins / 60) + " h " + (mins % 60) + " min" : mins + " min";
+  const at = t.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return "resets in " + left + " (" + at + ")";
+}
+
+function quotaCell(p, frac, reset, label) {
+  const td = el("td", { className: "num" });
+  td.dataset.label = label;
+  const u = usage.get(p.name);
+  if (!p.loggedIn || !windows) { td.append(el("span", { className: "muted", textContent: "-" })); return td; }
+  if (!u || u.state === "loading") { td.append(el("span", { className: "muted small", textContent: "loading..." })); return td; }
+  if (u.state === "error") { td.append(el("span", { className: "small", style: "color: var(--bad)", textContent: u.error })); return td; }
+  const f = u.quota ? u.quota[frac] : null;
+  if (f === null || f === undefined) { td.append(el("span", { className: "muted", textContent: "no data" })); return td; }
+  const pct = Math.round(f * 100);
+  const color = pct >= 50 ? "var(--ok)" : pct >= 20 ? "var(--warn)" : "var(--bad)";
+  const fill = el("span");
+  fill.style.width = pct + "%";
+  fill.style.background = color;
+  td.append(el("div", { textContent: pct + "% left" }), el("div", { className: "bar" }, [fill]),
+    el("div", { className: "muted small", textContent: when(u.quota[reset]) }));
+  return td;
+}
+
+function render() {
+  const tbody = document.getElementById("rows");
+  tbody.replaceChildren();
+  if (profiles === null) return;
+  if (profiles.length === 0) {
+    tbody.append(el("tr", {}, [el("td", { colSpan: 6, className: "empty muted", textContent: "No profiles yet. Add one below." })]));
+    return;
+  }
+  for (const p of profiles) {
+    const account = p.loggedIn ? (p.email || "logged in") : waiting.has(p.name) ? "waiting for sign-in..." : "not logged in";
+    const tdEmail = el("td", { className: "email" + (p.loggedIn ? "" : " muted"), textContent: account });
+    tdEmail.dataset.label = "Account";
+    const tdJobs = el("td", { className: "num", textContent: String(p.jobs) });
+    tdJobs.dataset.label = "Jobs";
+    const login = el("button", { type: "button", textContent: "Login", disabled: p.loggedIn || !windows });
+    login.title = p.loggedIn ? "Already logged in" : "Open a console window to sign this profile in";
+    login.onclick = () => startLogin(p.name);
+    const remove = el("button", { type: "button", className: "danger", textContent: "Remove", disabled: p.jobs > 0 });
+    remove.title = p.jobs > 0 ? "Jobs are running on this profile" : "Delete this profile, its login and its history";
+    remove.onclick = () => removeProfile(p.name);
+    tbody.append(el("tr", {}, [
+      el("td", { className: "name", textContent: p.name }),
+      tdEmail,
+      tdJobs,
+      quotaCell(p, "weekly", "weeklyReset", "Weekly"),
+      quotaCell(p, "fiveHour", "fiveHourReset", "5-hour"),
+      el("td", { className: "actions" }, [login, remove]),
+    ]));
+  }
+}
+
+async function loadList() {
+  const data = await api("/api/list");
+  profiles = data.profiles;
+  windows = data.windows;
+  document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  for (const p of profiles) if (p.loggedIn) waiting.delete(p.name);
+  render();
+}
+
+async function loadUsage(name) {
+  usage.set(name, { state: "loading" });
+  render();
+  try {
+    const data = await api("/api/usage?name=" + encodeURIComponent(name));
+    usage.set(name, { state: "done", quota: data.quota });
+  } catch (e) {
+    usage.set(name, { state: "error", error: e.message });
+  }
+  render();
+}
+
+async function refreshAll() {
+  if (busy) return;
+  busy = true;
+  document.getElementById("refresh").disabled = true;
+  try {
+    await loadList();
+    say("");
+    if (windows) await Promise.all(profiles.filter(p => p.loggedIn).map(p => loadUsage(p.name)));
+  } catch (e) {
+    say(e.message, true);
+  } finally {
+    busy = false;
+    document.getElementById("refresh").disabled = false;
+  }
+}
+
+async function pollLogins() {
+  if (waiting.size === 0) return;
+  try {
+    const before = new Set((profiles || []).filter(p => p.loggedIn).map(p => p.name));
+    await loadList();
+    for (const p of profiles) {
+      if (p.loggedIn && !before.has(p.name)) {
+        say(p.name + " is logged in as " + (p.email || "an account") + ".");
+        loadUsage(p.name);
+      }
+    }
+  } catch (e) {
+    say(e.message, true);
+  }
+  for (const [name, since] of waiting) if (Date.now() - since > POLL_FOR_MS) waiting.delete(name);
+  if (waiting.size > 0) setTimeout(pollLogins, POLL_MS);
+  else render();
+}
+
+async function startLogin(name) {
+  if (!NAME.test(name)) {
+    say("A profile name is letters, digits, - and _, up to 32, starting with a letter or digit.", true);
+    return false;
+  }
+  try {
+    await api("/api/login", { name });
+  } catch (e) {
+    say(e.message, true);
+    return false;
+  }
+  const first = waiting.size === 0;
+  waiting.set(name, Date.now());
+  say("A console window is signing in " + name + ". Sign in in the browser page agy opens, then leave agy with /exit.");
+  if (first) setTimeout(pollLogins, POLL_MS);
+  await loadList().catch(() => {});
+  return true;
+}
+
+async function removeProfile(name) {
+  const typed = prompt("Removing " + name + " deletes its login and its history.\nType the name to confirm:");
+  if (typed === null) return;
+  try {
+    await api("/api/remove", { name, confirm: typed });
+    usage.delete(name);
+    waiting.delete(name);
+    say("Removed " + name + ".");
+    await loadList();
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
+document.getElementById("refresh").onclick = refreshAll;
+document.getElementById("add").onsubmit = async ev => {
+  ev.preventDefault();
+  const input = document.getElementById("newname");
+  const name = input.value.trim();
+  if (profiles && profiles.some(p => p.name === name && p.loggedIn)) {
+    say(name + " is already logged in.", true);
+    return;
+  }
+  if (await startLogin(name)) input.value = "";
+};
+
+if (!token) say("This page needs the address agyp app printed (it carries a token).", true);
+else {
+  refreshAll();
+  setInterval(refreshAll, REFRESH_MS);
+}
+</script>
+</body>
+</html>

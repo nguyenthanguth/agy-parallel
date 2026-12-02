@@ -31,6 +31,7 @@ agyp exec <name> [--dir <folder>] [agy args...]   # run agy as profile <name> (a
 agyp list                        # profiles, the account each is logged in as, jobs running on it
 agyp remove <name> --yes         # delete a profile (login and history included)
 agyp doctor [--fix]              # check every profile is properly isolated
+agyp app [--port N] [--no-open]  # a local page: profiles, quota, sign in, remove
 
 # Windows only
 agyp login <name>                # sign a profile in (agy's own screen; it opens the browser)
@@ -118,6 +119,29 @@ profile's login. This is the best fit of the logs; it was not reproduced. What a
 - `agyp doctor` reports a log in the profile that shows a run without the variable.
 
 If the refresh token itself was revoked (you removed the app from your Google account), no copy helps: `agyp login`.
+
+### The profiles page
+
+```sh
+agyp app
+```
+
+starts a small web server on `127.0.0.1` (a free port, or `--port N`), prints its address
+`http://127.0.0.1:<port>/?t=<token>` and opens it in your browser (`--no-open` only prints it). It runs until
+Ctrl+C. The page has one row per profile: the account it is logged in as, the jobs running on it, and the weekly and
+5-hour quota left as bars with the time each refreshes. The list shows at once; the quota of each row follows when agy
+answers (a few seconds per profile), and the page refreshes itself every 5 minutes or when you click Refresh.
+
+- **Login** (on a row, or "Add profile" with a new name) opens a new console window running `agyp login <name>`.
+  Sign in there as usual; the page notices the login and shows the account. The window stays open afterwards so you can
+  read its last line; close it when done.
+- **Remove** asks you to type the profile name again, and is refused while a job is running on the profile.
+
+The page is for you alone: the server listens on `127.0.0.1` only, every request must carry the token of this run
+(a new one each time, so an old address stops working), requests with another `Host` are refused (against DNS
+rebinding), actions are POST only, and no other site is allowed to call it. Login tokens never leave the profile
+folders; the page sees only the account e-mail. Off Windows the page lists the profiles but, like the CLI, has no
+usage or login.
 
 ### Other commands
 

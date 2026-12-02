@@ -46,7 +46,7 @@ ${name} is logged in as ${now}.
   return 0;
 }
 
-async function usageOf(ctx: WindowsContext, name: string): Promise<UsageRow> {
+export async function usageOf(ctx: WindowsContext, name: string): Promise<UsageRow> {
   const r = await runAgy(ctx, name, ['usage', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] }).catch(() => null);
   return { name, quota: r && r.code === 0 ? parseUsage(r.stdout) : null };
 }
