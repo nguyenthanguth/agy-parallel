@@ -15,7 +15,7 @@ export async function execCommand(name: string, extraArgs: string[]): Promise<vo
 
     if (process.platform !== 'darwin') {
       process.stderr.write(
-        'agy-parallel: warning: account isolation is only verified on macOS; on this OS agy may still share one keyring.\n',
+        'agyp: warning: account isolation is only verified on macOS; on this OS agy may still share one keyring.\n',
       );
     }
 
@@ -38,7 +38,7 @@ export async function listCommand(): Promise<void> {
   try {
     const homes = await isolated().list();
     if (homes.length === 0) {
-      process.stdout.write('No profiles yet. Create one with: agy-parallel exec <name>\n');
+      process.stdout.write('No profiles yet. Create one with: agyp exec <name>\n');
       return;
     }
     process.stdout.write('NAME      LOGGED_IN\n');
@@ -67,7 +67,7 @@ export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
     const iso = isolated();
     const homes = await iso.list();
     if (homes.length === 0) {
-      process.stdout.write('No profiles yet. Create one with: agy-parallel exec <name>\n');
+      process.stdout.write('No profiles yet. Create one with: agyp exec <name>\n');
       return;
     }
 

@@ -18,15 +18,15 @@ Thong, MIT licensed. The isolation idea, the profile layout and most of the code
 ## Usage
 
 ```sh
-agy-parallel exec <name> [agy args...]   # run agy as profile <name> (created on first use)
-agy-parallel run  <name> [agy args...]   # alias of exec
-agy-parallel list                        # profiles and whether each is logged in
-agy-parallel remove <name> --yes         # delete a profile (login and history included)
-agy-parallel doctor [--fix]              # check every profile is properly isolated
+agyp exec <name> [agy args...]   # run agy as profile <name> (created on first use)
+agyp run  <name> [agy args...]   # alias of exec
+agyp list                        # profiles and whether each is logged in
+agyp remove <name> --yes         # delete a profile (login and history included)
+agyp doctor [--fix]              # check every profile is properly isolated
 ```
 
 The first `exec` of a profile opens agy's login: sign in with that profile's account. Arguments after the name go
-to agy as they are, for example `agy-parallel exec work -p "..."`.
+to agy as they are, for example `agyp exec work -p "..."`.
 
 ## How a profile is laid out
 

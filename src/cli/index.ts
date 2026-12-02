@@ -9,7 +9,7 @@ const pkg = require('../../package.json');
 const program = new Command();
 
 program
-  .name('agy-parallel')
+  .name('agyp')
   .description('Run multiple Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per profile')
   .version(pkg.version);
 
