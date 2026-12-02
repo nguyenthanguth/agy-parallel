@@ -48,8 +48,11 @@
   .empty { padding: 20px 12px; }
   @media (max-width: 720px) {
     thead { display: none; }
-    tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-    td { border: 0; padding: 2px 0; }
+    table, tbody { display: block; }
+    tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+    td { border: 0; padding: 2px 0; min-width: 0; }
+    .bar { min-width: 0; }
+    input { width: auto; flex: 1 1 140px; min-width: 0; }
     td.name, td.email, td.actions { grid-column: 1 / -1; }
     td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; }
   }

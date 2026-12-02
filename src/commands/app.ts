@@ -28,7 +28,9 @@ export async function appCommand(opts: { port?: string; open?: boolean }): Promi
   try {
     const port = opts.port === undefined ? 0 : Number(opts.port);
     if (opts.port !== undefined && !(Number.isInteger(port) && port >= 1 && port <= 65535)) {
-      throw new Error(`--port needs a number from 1 to 65535, not ${opts.port}`);
+      process.stderr.write(`agyp: --port needs a number from 1 to 65535, not ${opts.port}\n`);
+      process.exitCode = 1;
+      return;
     }
     const ctx = new WindowsContext();
     const windows = process.platform === 'win32';
