@@ -21,7 +21,7 @@ Thong, MIT licensed. The isolation idea, the profile layout and most of the code
 npm install -g agy-parallel
 ```
 
-Node.js 22 or later, and agy itself (`agy` on `PATH`, or under `%LOCALAPPDATA%gyin` on Windows). The command is
+Node.js 22 or later, and agy itself (`agy` on `PATH`, or under `%LOCALAPPDATA%\agy\bin` on Windows). The command is
 `agyp`.
 
 ## Usage
