@@ -1,7 +1,20 @@
 {
   "name": "agy-parallel",
   "version": "0.1.0",
-  "description": "Run several Google accounts in agy (Google Antigravity CLI) in parallel, one isolated profile per account; a Windows-focused fork of agy-switcher",
+  "description": "Run several Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per account; a Windows-focused fork of agy-switcher",
+  "author": "Nguyen Thang",
+  "contributors": [
+    "Tran Quoc Thong (agy-switcher)"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/nguyenthanguth/agy-parallel#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nguyenthanguth/agy-parallel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/nguyenthanguth/agy-parallel/issues"
+  },
   "type": "module",
   "bin": {
     "agyp": "dist/cli/index.js"
@@ -9,15 +22,16 @@
   "files": [
     "dist/"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsx watch src/cli/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
-  },
-  "engines": {
-    "node": ">=22"
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run build && npm test"
   },
   "keywords": [
     "agy",
@@ -28,11 +42,6 @@
     "cli",
     "windows"
   ],
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/tranquocthong/agy-switcher.git"
-  },
   "dependencies": {
     "commander": "^12.1.0"
   },

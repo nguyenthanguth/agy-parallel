@@ -15,6 +15,15 @@ Thong, MIT licensed. The isolation idea, the profile layout and most of the code
 | macOS | works (from agy-switcher: an isolated `HOME` without `Library` keeps agy off the global Keychain, so it stores its token in a file inside the profile) |
 | Linux | best effort (from agy-switcher: no D-Bus session bus, so agy falls back to file storage) |
 
+## Install
+
+```sh
+npm install -g agy-parallel
+```
+
+Node.js 22 or later, and agy itself (`agy` on `PATH`, or under `%LOCALAPPDATA%gyin` on Windows). The command is
+`agyp`.
+
 ## Usage
 
 ```sh
