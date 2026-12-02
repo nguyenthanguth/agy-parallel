@@ -4,12 +4,17 @@ import { join } from 'path';
 import { IsolatedHome } from '../core/IsolatedHome.js';
 import { AgyParallelError } from '../utils/errors.js';
 import { handleError } from '../utils/cli-helpers.js';
+import { WindowsContext } from '../windows/runner.js';
+import { winDiagnose, winExec, winList, winRemove } from './windows.js';
 
 const dataDir = () => join(homedir(), '.agy-parallel');
 const isolated = () => new IsolatedHome(dataDir(), homedir());
 
 export async function execCommand(name: string, extraArgs: string[]): Promise<void> {
   try {
+    if (process.platform === 'win32') {
+      process.exit(await winExec(new WindowsContext(), name, extraArgs));
+    }
     const iso = isolated();
     await iso.prepare(name);
 
@@ -36,6 +41,7 @@ export async function execCommand(name: string, extraArgs: string[]): Promise<vo
 
 export async function listCommand(): Promise<void> {
   try {
+    if (process.platform === 'win32') return await winList(new WindowsContext());
     const homes = await isolated().list();
     if (homes.length === 0) {
       process.stdout.write('No profiles yet. Create one with: agyp exec <name>\n');
@@ -55,7 +61,8 @@ export async function removeCommand(name: string, opts: { yes?: boolean }): Prom
     const iso = isolated();
     if (!(await iso.exists(name))) throw new AgyParallelError('ERR_HOME_NOT_FOUND', { name });
     if (!opts.yes) throw new AgyParallelError('ERR_REMOVE_NEEDS_CONFIRM', { name });
-    await iso.remove(name);
+    if (process.platform === 'win32') await winRemove(new WindowsContext(), name);
+    else await iso.remove(name);
     process.stdout.write(`Removed profile '${name}'\n`);
   } catch (err) {
     handleError(err);
@@ -65,6 +72,7 @@ export async function removeCommand(name: string, opts: { yes?: boolean }): Prom
 export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
   try {
     const iso = isolated();
+    const win = process.platform === 'win32' ? new WindowsContext() : null;
     const homes = await iso.list();
     if (homes.length === 0) {
       process.stdout.write('No profiles yet. Create one with: agyp exec <name>\n');
@@ -73,8 +81,8 @@ export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
 
     let bad = false;
     for (const { name } of homes) {
-      if (opts.fix) await iso.repair(name);
-      const issues = await iso.diagnose(name);
+      if (opts.fix && !win) await iso.repair(name);
+      const issues = win ? await winDiagnose(win, name) : await iso.diagnose(name);
       if (issues.length === 0) {
         process.stdout.write(`OK: ${name}\n`);
       } else {

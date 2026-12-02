@@ -1,7 +1,8 @@
-import { mkdir, readdir, lstat, symlink, rm, unlink } from 'fs/promises';
+import { mkdir, readdir, lstat, symlink, rm, unlink, copyFile } from 'fs/promises';
 import { join } from 'path';
 import { SymlinkEngine } from './SymlinkEngine.js';
 import { AgyParallelError } from '../utils/errors.js';
+import { buildWindowsEnv } from '../windows/container.js';
 
 export const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 
@@ -52,6 +53,26 @@ export class IsolatedHome {
     return home;
   }
 
+  // Windows: the profile runs inside an AppContainer, which can reach nothing outside its HOME, so there are no links
+  // to the real home (it could not follow them) and no shared items. The folders agy and the build tools write to are
+  // created, and the user's .gitconfig is copied once so git inside the container knows who commits.
+  async prepareWindows(name: string): Promise<string> {
+    this.assertValidName(name);
+    const home = this.homeDir(name);
+    for (const d of [
+      join('.gemini', 'antigravity-cli'),
+      join('AppData', 'Roaming'),
+      join('AppData', 'Local'),
+      'tmp',
+    ]) {
+      await mkdir(join(home, d), { recursive: true });
+    }
+    await copyFile(join(this.realHome, '.gitconfig'), join(home, '.gitconfig'), 1 /* COPYFILE_EXCL */).catch(err => {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && (err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    });
+    return home;
+  }
+
   // Symlink the user's dotfiles into the isolated HOME so child tools (git, ssh,
   // gh, node, claude...) still find their config. Existing entries are never touched.
   private async passthrough(home: string): Promise<void> {
@@ -77,6 +98,9 @@ export class IsolatedHome {
     base: NodeJS.ProcessEnv = process.env,
     platform: NodeJS.Platform = process.platform,
   ): NodeJS.ProcessEnv {
+    if (platform === 'win32') {
+      return buildWindowsEnv(base, { home: this.homeDir(name), realHome: this.realHome, profile: name });
+    }
     const env: NodeJS.ProcessEnv = {
       ...base,
       HOME: this.homeDir(name),

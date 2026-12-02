@@ -2,13 +2,19 @@ export type ErrorCode =
   | 'ERR_AGY_NOT_FOUND'
   | 'ERR_INVALID_HOME_NAME'
   | 'ERR_HOME_NOT_FOUND'
-  | 'ERR_REMOVE_NEEDS_CONFIRM';
+  | 'ERR_REMOVE_NEEDS_CONFIRM'
+  | 'ERR_DIR_NOT_FOUND'
+  | 'ERR_WINDOWS_ONLY'
+  | 'ERR_NO_FREE_PROFILE';
 
 const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_AGY_NOT_FOUND: "`agy` không tìm thấy trong PATH. Cài đặt `agy` và đảm bảo nó có trong PATH.",
   ERR_INVALID_HOME_NAME: "Tên '{name}' không hợp lệ. Chỉ dùng chữ, số, '-' và '_' (tối đa 32 ký tự, bắt đầu bằng chữ hoặc số).",
   ERR_HOME_NOT_FOUND: "Profile '{name}' không tồn tại. Chạy `agyp list` để xem danh sách, hoặc `agyp exec {name}` để tạo mới.",
   ERR_REMOVE_NEEDS_CONFIRM: "Xóa profile '{name}' sẽ xóa luôn đăng nhập và lịch sử hội thoại của nó. Chạy lại với `--yes` để xác nhận.",
+  ERR_DIR_NOT_FOUND: "The folder '{dir}' does not exist.",
+  ERR_WINDOWS_ONLY: "`agyp {command}` is for Windows. On macOS and Linux use `agyp exec <name>`; the first run asks you to sign in.",
+  ERR_NO_FREE_PROFILE: 'No profile is logged in, idle and reporting its quota. See `agyp usage` and `agyp list`.',
 };
 
 export class AgyParallelError extends Error {

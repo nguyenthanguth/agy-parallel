@@ -27,3 +27,6 @@ node_modules/
 # Build output
 dist/
 coverage/
+
+# Compiled Windows helper (also built into src/native when tests run from source)
+src/native/
