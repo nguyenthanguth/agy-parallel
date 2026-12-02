@@ -149,6 +149,11 @@ npm test
 
 Node.js 22 or later.
 
+## Releasing
+
+Set `version` in `package.json`, commit, then publish a GitHub release tagged `v<version>` (for example `v0.1.1`).
+The `Publish to npm` workflow builds, tests and publishes it through npm trusted publishing, with no token.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
