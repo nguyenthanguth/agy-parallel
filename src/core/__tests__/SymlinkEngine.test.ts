@@ -9,7 +9,7 @@ let antigravityDir: string;
 let sharedDir: string;
 
 beforeEach(async () => {
-  testRoot = await mkdtemp(join(tmpdir(), 'agyw-symlink-'));
+  testRoot = await mkdtemp(join(tmpdir(), 'agy-parallel-symlink-'));
   antigravityDir = join(testRoot, 'antigravity');
   sharedDir = join(testRoot, 'shared');
   await mkdir(antigravityDir, { recursive: true });
@@ -121,7 +121,7 @@ describe('SymlinkEngine.repair()', () => {
     expect(await readFile(join(sharedDir, 'keybindings.json'), 'utf-8')).toBe('shared content');
     // The conflicting real file was preserved via backup, not deleted
     const entries = await readdir(antigravityDir);
-    const backupName = entries.find(e => e.startsWith('keybindings.json.agyw-backup-'));
+    const backupName = entries.find(e => e.startsWith('keybindings.json.agy-parallel-backup-'));
     expect(backupName).toBeDefined();
     expect(await readFile(join(antigravityDir, backupName!), 'utf-8')).toBe(
       'conflicting real content',

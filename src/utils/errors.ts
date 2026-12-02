@@ -7,11 +7,11 @@ export type ErrorCode =
 const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_AGY_NOT_FOUND: "`agy` không tìm thấy trong PATH. Cài đặt `agy` và đảm bảo nó có trong PATH.",
   ERR_INVALID_HOME_NAME: "Tên '{name}' không hợp lệ. Chỉ dùng chữ, số, '-' và '_' (tối đa 32 ký tự, bắt đầu bằng chữ hoặc số).",
-  ERR_HOME_NOT_FOUND: "Profile '{name}' không tồn tại. Chạy `agyw list` để xem danh sách, hoặc `agyw exec {name}` để tạo mới.",
+  ERR_HOME_NOT_FOUND: "Profile '{name}' không tồn tại. Chạy `agy-parallel list` để xem danh sách, hoặc `agy-parallel exec {name}` để tạo mới.",
   ERR_REMOVE_NEEDS_CONFIRM: "Xóa profile '{name}' sẽ xóa luôn đăng nhập và lịch sử hội thoại của nó. Chạy lại với `--yes` để xác nhận.",
 };
 
-export class AgywError extends Error {
+export class AgyParallelError extends Error {
   readonly code: ErrorCode;
   readonly exitCode = 1;
 
@@ -24,6 +24,6 @@ export class AgywError extends Error {
     }
     super(message);
     this.code = code;
-    this.name = 'AgywError';
+    this.name = 'AgyParallelError';
   }
 }

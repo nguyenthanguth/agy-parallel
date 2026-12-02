@@ -2,11 +2,11 @@ import { spawn } from 'child_process';
 import { homedir } from 'os';
 import { join } from 'path';
 import { IsolatedHome } from '../core/IsolatedHome.js';
-import { AgywError } from '../utils/errors.js';
+import { AgyParallelError } from '../utils/errors.js';
 import { handleError } from '../utils/cli-helpers.js';
 
-const agywDir = () => join(homedir(), '.agyw');
-const isolated = () => new IsolatedHome(agywDir(), homedir());
+const dataDir = () => join(homedir(), '.agy-parallel');
+const isolated = () => new IsolatedHome(dataDir(), homedir());
 
 export async function execCommand(name: string, extraArgs: string[]): Promise<void> {
   try {
@@ -15,7 +15,7 @@ export async function execCommand(name: string, extraArgs: string[]): Promise<vo
 
     if (process.platform !== 'darwin') {
       process.stderr.write(
-        'agyw: warning: account isolation is only verified on macOS; on this OS agy may still share one keyring.\n',
+        'agy-parallel: warning: account isolation is only verified on macOS; on this OS agy may still share one keyring.\n',
       );
     }
 
@@ -23,7 +23,7 @@ export async function execCommand(name: string, extraArgs: string[]): Promise<vo
 
     child.on('error', err => {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        handleError(new AgywError('ERR_AGY_NOT_FOUND'));
+        handleError(new AgyParallelError('ERR_AGY_NOT_FOUND'));
       }
       handleError(err);
     });
@@ -38,7 +38,7 @@ export async function listCommand(): Promise<void> {
   try {
     const homes = await isolated().list();
     if (homes.length === 0) {
-      process.stdout.write('No profiles yet. Create one with: agyw exec <name>\n');
+      process.stdout.write('No profiles yet. Create one with: agy-parallel exec <name>\n');
       return;
     }
     process.stdout.write('NAME      LOGGED_IN\n');
@@ -53,8 +53,8 @@ export async function listCommand(): Promise<void> {
 export async function removeCommand(name: string, opts: { yes?: boolean }): Promise<void> {
   try {
     const iso = isolated();
-    if (!(await iso.exists(name))) throw new AgywError('ERR_HOME_NOT_FOUND', { name });
-    if (!opts.yes) throw new AgywError('ERR_REMOVE_NEEDS_CONFIRM', { name });
+    if (!(await iso.exists(name))) throw new AgyParallelError('ERR_HOME_NOT_FOUND', { name });
+    if (!opts.yes) throw new AgyParallelError('ERR_REMOVE_NEEDS_CONFIRM', { name });
     await iso.remove(name);
     process.stdout.write(`Removed profile '${name}'\n`);
   } catch (err) {
@@ -67,7 +67,7 @@ export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
     const iso = isolated();
     const homes = await iso.list();
     if (homes.length === 0) {
-      process.stdout.write('No profiles yet. Create one with: agyw exec <name>\n');
+      process.stdout.write('No profiles yet. Create one with: agy-parallel exec <name>\n');
       return;
     }
 
@@ -86,13 +86,4 @@ export async function doctorCommand(opts: { fix?: boolean }): Promise<void> {
   } catch (err) {
     handleError(err);
   }
-}
-
-export function removedCommand(name: string): () => never {
-  return () => {
-    process.stderr.write(
-      `agyw: '${name}' was removed in 0.3.0. Profiles are now isolated homes; use \`agyw exec <name>\` (see \`agyw --help\`).\n`,
-    );
-    process.exit(1);
-  };
 }

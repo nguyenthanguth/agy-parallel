@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
-import { execCommand, listCommand, removeCommand, doctorCommand, removedCommand } from '../commands/exec.js';
+import { execCommand, listCommand, removeCommand, doctorCommand } from '../commands/exec.js';
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -9,7 +9,7 @@ const pkg = require('../../package.json');
 const program = new Command();
 
 program
-  .name('agyw')
+  .name('agy-parallel')
   .description('Run multiple Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per profile')
   .version(pkg.version);
 
@@ -41,13 +41,5 @@ program
   .description('Check every profile is properly isolated')
   .option('--fix', 'Re-create shared links and passthrough, drop a Library symlink')
   .action(doctorCommand);
-
-// Swap-mode commands, removed in 0.3.0: keep a clear message instead of "unknown command".
-for (const name of ['switch', 'add', 'init', 'status']) {
-  program
-    .command(`${name} [args...]`, { hidden: true })
-    .allowUnknownOption(true)
-    .action(removedCommand(name));
-}
 
 program.parse();

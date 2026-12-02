@@ -1,10 +1,10 @@
 {
-  "name": "agyw",
-  "version": "0.3.0",
-  "description": "Run multiple Google accounts in agy (Google Antigravity CLI) side by side, one isolated HOME per profile",
+  "name": "agy-parallel",
+  "version": "0.1.0",
+  "description": "Run several Google accounts in agy (Google Antigravity CLI) in parallel, one isolated profile per account; a Windows-focused fork of agy-switcher",
   "type": "module",
   "bin": {
-    "agyw": "dist/cli/index.js"
+    "agy-parallel": "dist/cli/index.js"
   },
   "files": [
     "dist/"
@@ -23,8 +23,10 @@
     "agy",
     "antigravity",
     "profile",
-    "switcher",
-    "cli"
+    "parallel",
+    "multi-account",
+    "cli",
+    "windows"
   ],
   "license": "MIT",
   "repository": {

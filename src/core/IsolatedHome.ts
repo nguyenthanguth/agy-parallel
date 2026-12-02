@@ -1,7 +1,7 @@
 import { mkdir, readdir, lstat, symlink, rm, unlink } from 'fs/promises';
 import { join } from 'path';
 import { SymlinkEngine } from './SymlinkEngine.js';
-import { AgywError } from '../utils/errors.js';
+import { AgyParallelError } from '../utils/errors.js';
 
 export const HOME_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 
@@ -15,8 +15,8 @@ export const ISOLATED_SHARED_ITEMS = ['skills/', 'hooks/', 'knowledge/'];
 // - Library: its absence is what makes the macOS keychain unreachable, so agy
 //   falls back to file token storage inside the isolated home. Passing it
 //   through would silently re-couple every profile to the one global keychain slot.
-// - .agyw: avoids a symlink loop into the isolated homes themselves.
-const PASSTHROUGH_EXCLUDE = new Set(['.gemini', 'Library', '.agyw', '.Trash', '.DS_Store']);
+// - .agy-parallel: avoids a symlink loop into the isolated homes themselves.
+const PASSTHROUGH_EXCLUDE = new Set(['.gemini', 'Library', '.agy-parallel', '.Trash', '.DS_Store']);
 
 /**
  * aimux-style isolation: agy runs with HOME pointed at a per-profile directory,
@@ -25,18 +25,18 @@ const PASSTHROUGH_EXCLUDE = new Set(['.gemini', 'Library', '.agyw', '.Trash', '.
  */
 export class IsolatedHome {
   constructor(
-    private agywDir: string,
+    private dataDir: string,
     private realHome: string,
     private sharedItems: string[] = ISOLATED_SHARED_ITEMS,
   ) {}
 
   homeDir(name: string): string {
-    return join(this.agywDir, 'homes', name);
+    return join(this.dataDir, 'homes', name);
   }
 
   assertValidName(name: string): void {
     if (!HOME_NAME_RE.test(name)) {
-      throw new AgywError('ERR_INVALID_HOME_NAME', { name });
+      throw new AgyParallelError('ERR_INVALID_HOME_NAME', { name });
     }
   }
 
@@ -47,7 +47,7 @@ export class IsolatedHome {
     const agyDir = join(home, '.gemini', 'antigravity-cli');
     await mkdir(agyDir, { recursive: true });
 
-    await new SymlinkEngine(agyDir, join(this.agywDir, 'shared'), this.sharedItems).repair();
+    await new SymlinkEngine(agyDir, join(this.dataDir, 'shared'), this.sharedItems).repair();
     await this.passthrough(home);
     return home;
   }
@@ -80,15 +80,15 @@ export class IsolatedHome {
     const env: NodeJS.ProcessEnv = {
       ...base,
       HOME: this.homeDir(name),
-      AGYW_REAL_HOME: this.realHome,
-      AGYW_PROFILE: name,
+      AGY_PARALLEL_REAL_HOME: this.realHome,
+      AGY_PARALLEL_PROFILE: name,
     };
     if (platform !== 'darwin') {
       // Best effort, NOT verified on Linux: on a desktop session libsecret would
       // reach the one shared keyring regardless of HOME and re-couple every
       // profile. Making the session bus unreachable pushes agy to its documented
       // "keyring failed, falling back to file storage" path instead.
-      env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/nonexistent/agyw-no-keyring';
+      env.DBUS_SESSION_BUS_ADDRESS = 'unix:path=/nonexistent/agy-parallel-no-keyring';
     }
     return env;
   }
@@ -102,7 +102,7 @@ export class IsolatedHome {
   // (dotfile passthrough, shared items) are removed as links, never followed.
   async remove(name: string): Promise<void> {
     if (!(await this.exists(name))) {
-      throw new AgywError('ERR_HOME_NOT_FOUND', { name });
+      throw new AgyParallelError('ERR_HOME_NOT_FOUND', { name });
     }
     await rm(this.homeDir(name), { recursive: true, force: true });
   }
@@ -124,7 +124,7 @@ export class IsolatedHome {
 
     const health = await new SymlinkEngine(
       join(home, '.gemini', 'antigravity-cli'),
-      join(this.agywDir, 'shared'),
+      join(this.dataDir, 'shared'),
       this.sharedItems,
     ).checkHealth();
     if (health.broken > 0) issues.push(`${health.broken} shared link(s) broken or replaced by real files`);
@@ -144,7 +144,7 @@ export class IsolatedHome {
   async list(): Promise<{ name: string; loggedIn: boolean }[]> {
     let names: string[];
     try {
-      names = await readdir(join(this.agywDir, 'homes'));
+      names = await readdir(join(this.dataDir, 'homes'));
     } catch {
       return [];
     }

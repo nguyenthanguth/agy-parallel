@@ -5,19 +5,19 @@ import { tmpdir } from 'os';
 import { IsolatedHome } from '../IsolatedHome.js';
 
 let root: string;
-let agywDir: string;
+let dataDir: string;
 let realHome: string;
 let iso: IsolatedHome;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'agyw-iso-'));
-  agywDir = join(root, '.agyw');
+  root = await mkdtemp(join(tmpdir(), 'agy-parallel-iso-'));
+  dataDir = join(root, '.agy-parallel');
   realHome = join(root, 'home');
   await mkdir(join(realHome, '.gemini'), { recursive: true });
   await mkdir(join(realHome, 'Library', 'Keychains'), { recursive: true });
   await mkdir(join(realHome, '.ssh'), { recursive: true });
   await writeFile(join(realHome, '.gitconfig'), '[user]\n', 'utf-8');
-  iso = new IsolatedHome(agywDir, realHome);
+  iso = new IsolatedHome(dataDir, realHome);
 });
 
 afterEach(async () => {
@@ -28,9 +28,9 @@ const isLink = (p: string) => lstat(p).then(s => s.isSymbolicLink());
 const exists = (p: string) => lstat(p).then(() => true, () => false);
 
 describe('IsolatedHome.prepare()', () => {
-  it('creates the isolated agy dir under agywDir/homes/<name>', async () => {
+  it('creates the isolated agy dir under dataDir/homes/<name>', async () => {
     const home = await iso.prepare('work');
-    expect(home).toBe(join(agywDir, 'homes', 'work'));
+    expect(home).toBe(join(dataDir, 'homes', 'work'));
     expect((await lstat(join(home, '.gemini', 'antigravity-cli'))).isDirectory()).toBe(true);
   });
 
@@ -53,7 +53,7 @@ describe('IsolatedHome.prepare()', () => {
   it('links config-like items to the shared dir and keeps conversations/cache private', async () => {
     const home = await iso.prepare('work');
     const agyDir = join(home, '.gemini', 'antigravity-cli');
-    expect(await readlink(join(agyDir, 'skills'))).toBe(join(agywDir, 'shared', 'skills'));
+    expect(await readlink(join(agyDir, 'skills'))).toBe(join(dataDir, 'shared', 'skills'));
     expect(await exists(join(agyDir, 'conversations'))).toBe(false);
     expect(await exists(join(agyDir, 'cache'))).toBe(false);
   });
@@ -86,9 +86,9 @@ describe('IsolatedHome.prepare()', () => {
 describe('IsolatedHome.buildEnv()', () => {
   it('overrides HOME and records the real HOME, keeping the rest of the env', () => {
     const env = iso.buildEnv('work', { PATH: '/bin', HOME: '/real' });
-    expect(env.HOME).toBe(join(agywDir, 'homes', 'work'));
-    expect(env.AGYW_REAL_HOME).toBe(realHome);
-    expect(env.AGYW_PROFILE).toBe('work');
+    expect(env.HOME).toBe(join(dataDir, 'homes', 'work'));
+    expect(env.AGY_PARALLEL_REAL_HOME).toBe(realHome);
+    expect(env.AGY_PARALLEL_PROFILE).toBe('work');
     expect(env.PATH).toBe('/bin');
   });
 });

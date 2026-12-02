@@ -53,7 +53,7 @@ export class SymlinkEngine {
       () => false,
     );
     if (targetExists) {
-      const backupPath = `${linkPath}.agyw-backup-${Date.now()}`;
+      const backupPath = `${linkPath}.agy-parallel-backup-${Date.now()}`;
       await rename(linkPath, backupPath);
       process.stderr.write(
         `WARN: ${linkPath} conflicted with existing shared data; backed up to ${backupPath}\n`,
