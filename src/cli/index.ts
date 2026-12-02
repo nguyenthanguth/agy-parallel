@@ -19,7 +19,7 @@ for (const name of ['exec', 'run'] as const) {
     .command(`${name} <name>`)
     .description(
       name === 'exec'
-        ? 'Run agy in the isolated HOME of profile <name> (created on first use); Windows: a plain process with the profile HOME; --dir <folder> is its working folder; --sandbox runs it in the profile AppContainer (--grant <folder> adds folders it may write to)'
+        ? 'Run agy in the isolated HOME of profile <name> (created on first use); Windows: a plain process with the profile HOME; --dir <folder> is its working folder'
         : 'Alias of exec',
     );
   cmd.allowUnknownOption(true);
@@ -30,8 +30,7 @@ for (const name of ['exec', 'run'] as const) {
 
 program
   .command('login <name>')
-  .description('Windows: sign in profile <name> in agy; --sandbox does it inside the AppContainer (paste the code here)')
-  .option('--sandbox', 'Run in the profile AppContainer')
+  .description('Windows: sign in profile <name> in agy')
   .action(loginCommand);
 
 program

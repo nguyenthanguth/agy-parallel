@@ -1,93 +1,48 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { spawn, spawnSync } from 'node:child_process';
+import { readdir, readFile, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loggedInEmail, tokenPath } from '../core/TokenGuard.js';
 import { formatUsageTable, parseUsage, pickProfile, type PickCandidate, type UsageRow } from '../core/Usage.js';
 import { AgyParallelError } from '../utils/errors.js';
-import { agyInstallDir, containerName, findAgy, nugetPackagesDir } from '../windows/container.js';
-import { helperCall } from '../windows/helper.js';
-import { removeContainer, runAgy, WindowsContext } from '../windows/runner.js';
+import { findAgy } from '../windows/env.js';
+import { runAgy, WindowsContext } from '../windows/runner.js';
 import { parseExecArgs } from './args.js';
 
-const URL_RE = /https:\/\/accounts\.google\.com\/\S+/;
-
 /**
- * `agyp exec <name> [--sandbox] [--dir <path>] [agy args...]` on Windows: agy here in this terminal, as a plain process
- * with the profile's HOME, or with --sandbox inside the profile's AppContainer.
+ * `agyp exec <name> [--dir <path>] [agy args...]` on Windows: agy here in this terminal, as a plain process with the
+ * profile's HOME.
  */
 export async function winExec(ctx: WindowsContext, name: string, rest: string[]): Promise<number> {
   const a = parseExecArgs(rest);
-  const r = await runAgy(ctx, name, a.agyArgs, { dir: a.dir, grants: a.grants, sandbox: a.sandbox, stdio: 'inherit', track: true });
+  const r = await runAgy(ctx, name, a.agyArgs, { dir: a.dir, stdio: 'inherit', track: true });
   return r.code;
 }
 
-/** Open a URL in the default browser (rundll32 takes the URL as one argument, no shell). */
-function openBrowser(url: string): void {
-  spawn('rundll32', ['url.dll,FileProtocolHandler', url], { detached: true, stdio: 'ignore' }).unref();
-}
-
 /**
- * `agyp login <name> [--sandbox]`. Plain mode starts agy's own interactive screen, which opens the sign-in page in the
- * browser itself, shows the URL in case it cannot, and has no time limit. In the AppContainer agy cannot open a browser,
- * so it is started in print mode, which prints the sign-in URL and waits 60 seconds for the authorization code pasted
- * into this terminal; the URL is copied to HOMElogin-url.txt and opened in the default browser from here.
+ * `agyp login <name>`: agy's own interactive screen, which opens the sign-in page in the browser itself, shows the URL
+ * in case it cannot, and has no time limit.
  */
-export async function winLogin(ctx: WindowsContext, name: string, sandbox = false): Promise<number> {
-  const home = await ctx.iso.prepareWindows(name, sandbox);
+export async function winLogin(ctx: WindowsContext, name: string): Promise<number> {
+  const home = await ctx.iso.prepareWindows(name);
   const email = await loggedInEmail(home);
   if (email) {
     process.stdout.write(`${name} is already logged in as ${email}. To sign in as another account: agyp remove ${name} --yes, then agyp login ${name}.
 `);
     return 0;
   }
-  if (!sandbox) {
-    process.stdout.write(`Sign in with the account for this profile in the page agy opens, then leave agy with /exit.
+  process.stdout.write(`Sign in with the account for this profile in the page agy opens, then leave agy with /exit.
 `);
-    const r = await runAgy(ctx, name, [], { stdio: 'inherit' });
-    const now = await loggedInEmail(home);
-    if (!now) {
-      process.stderr.write(`agyp: ${name} is still not logged in. Run agyp login ${name} again.
+  const r = await runAgy(ctx, name, [], { stdio: 'inherit' });
+  const now = await loggedInEmail(home);
+  if (!now) {
+    process.stderr.write(`agyp: ${name} is still not logged in. Run agyp login ${name} again.
 `);
-      return r.code || 1;
-    }
-    process.stdout.write(`
-${name} is logged in as ${now}.
-`);
-    return 0;
-  }
-  let opened = false;
-  let seen = '';
-  process.stdout.write('Sign in with the account for this profile, then paste the code agy asks for here. You have 60 seconds.\n');
-  // agy prints the URL on one of its two output streams; look at both.
-  const watch = (chunk: string): void => {
-    seen += chunk;
-    const m = opened ? null : URL_RE.exec(seen);
-    if (!m || !/[\r\n]/.test(seen.slice(seen.indexOf(m[0]) + m[0].length))) return;
-    opened = true;
-    const file = join(home, 'login-url.txt');
-    void writeFile(file, m[0] + '\n', 'utf8');
-    const browser = process.env.AGYP_NO_BROWSER !== '1';
-    if (browser) openBrowser(m[0]);
-    process.stdout.write(`\nagyp: ${browser ? 'opened the sign-in page in your browser; ' : ''}the URL is also in ${file}\n`);
-  };
-  const r = await runAgy(ctx, name, ['-p', 'Reply with the single word OK.'], {
-    sandbox: true,
-    stdio: ['inherit', 'pipe', 'pipe'],
-    onStdout: chunk => {
-      process.stdout.write(chunk);
-      watch(chunk);
-    },
-    onStderr: chunk => {
-      process.stderr.write(chunk);
-      watch(chunk);
-    },
-  });
-  if (!(await loggedInEmail(home))) {
-    process.stderr.write(`agyp: ${name} is still not logged in (agy gave up after 60 seconds, or the code was wrong). Run agyp login ${name} again.\n`);
     return r.code || 1;
   }
-  process.stdout.write(`\n${name} is logged in as ${await loggedInEmail(home)}.\n`);
+  process.stdout.write(`
+${name} is logged in as ${now}.
+`);
   return 0;
 }
 
@@ -157,9 +112,10 @@ export async function winList(ctx: WindowsContext): Promise<void> {
   }
 }
 
-/** `agyp remove <name> --yes` on Windows: the container, its ACEs on the granted folders, then the profile. */
+/** `agyp remove <name> --yes` on Windows: the profile, its login backup and its job records. */
 export async function winRemove(ctx: WindowsContext, name: string): Promise<void> {
-  await removeContainer(ctx, name);
+  await rm(ctx.stateDir(name), { recursive: true, force: true });
+  await ctx.jobs.clear(name);
   await ctx.iso.remove(name);
 }
 
@@ -195,32 +151,13 @@ export function winGlobalChecks(): string[] {
 }
 
 /**
- * Windows checks for one profile: the token is there (or there is a backup to restore it from), no run of agy outside
- * agyp ever used this HOME without the force-file variable (its log would show the keyring answering, which would also
- * have deleted the token file; see README), and, when the profile was ever run with --sandbox, that its container
- * exists and holds its grants.
+ * Windows checks for one profile: the token is there (or there is a backup to restore it from), and no run of agy
+ * outside agyp ever used this HOME without the force-file variable (its log would show the keyring answering, which
+ * would also have deleted the token file; see README).
  */
 export async function winDiagnose(ctx: WindowsContext, name: string): Promise<string[]> {
   const issues: string[] = [];
-  const container = containerName(name);
   const home = ctx.iso.homeDir(name);
-  // No helper (no csc.exe) means no container was ever made here.
-  const found = await helperCall(['find', container]).catch(() => ({ code: 1, stdout: '', stderr: '' }));
-  if (found.code === 0) {
-    const agy = findAgy();
-    const wants = [
-      ...(agy ? [`rx=${agyInstallDir(agy)}`] : []),
-      `f=${home}`,
-      ...(existsSync(nugetPackagesDir(ctx.realHome)) ? [`m=${nugetPackagesDir(ctx.realHome)}`] : []),
-    ];
-    const check = await helperCall(['check', container, ...wants]);
-    if ((await helperCall(['winsta', container, 'check'])).stdout.startsWith('missing')) {
-      issues.push(`container ${container} may not create desktops (the next --sandbox run grants it again)`);
-    }
-    for (const line of check.stdout.split(/\r?\n/)) {
-      if (line.startsWith('missing ')) issues.push(`container ${container} has no access to ${line.slice(8)}`);
-    }
-  }
   if (!existsSync(tokenPath(home))) {
     const hasBackup = existsSync(ctx.guard.backupPath(name));
     issues.push(`no login token${hasBackup ? ' (a backup exists and is put back by the next agyp exec)' : ''}; sign in with agyp login ${name}`);

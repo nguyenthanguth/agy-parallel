@@ -7,11 +7,10 @@
     "agyp": "dist/cli/index.js"
   },
   "files": [
-    "dist/",
-    "native/"
+    "dist/"
   ],
   "scripts": {
-    "build": "tsc && node scripts/build-native.mjs",
+    "build": "tsc",
     "dev": "tsx watch src/cli/index.ts",
     "test": "vitest run",
     "test:watch": "vitest",

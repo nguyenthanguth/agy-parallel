@@ -7,10 +7,10 @@ function needWindows(command: string): void {
   if (process.platform !== 'win32') throw new AgyParallelError('ERR_WINDOWS_ONLY', { command });
 }
 
-export async function loginCommand(name: string, opts: { sandbox?: boolean }): Promise<void> {
+export async function loginCommand(name: string): Promise<void> {
   try {
     needWindows('login');
-    process.exit(await winLogin(new WindowsContext(), name, opts.sandbox === true));
+    process.exit(await winLogin(new WindowsContext(), name));
   } catch (err) {
     handleError(err);
   }
