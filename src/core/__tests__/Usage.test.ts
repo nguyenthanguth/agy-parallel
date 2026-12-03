@@ -73,15 +73,20 @@ describe('formatUsageTable()', () => {
       { name: 'acc2', quota: q(0.9799, 0.4955) },
       { name: 'acc4', quota: null, note: usageProblem('Error: Eligibility check failed: Your current account is not eligible for Antigravity.') },
     ]);
-    expect(out).toContain('\nacc4: Google has not cleared this account for Antigravity yet: run `agyp login acc4`');
+    expect(out).toContain('\nacc4: Google has not cleared this account for Antigravity yet');
+    expect(out).toContain('run `agyp login acc4`');
   });
 });
 
 describe('usageProblem()', () => {
-  it('tells how to clear an account Google has not cleared for Antigravity', () => {
-    expect(usageProblem('Error: Eligibility check failed: Your current account is not eligible for Antigravity.\nhttps://accounts.google.com/...')).toMatch(
-      /^Google has not cleared this account/,
+  it("gives agy's whole verification link for an account Google has not cleared for Antigravity", () => {
+    const link =
+      'https://accounts.google.com/v3/signin/continue?plt=AKgn&continue=https://developers.google.com/x&sarp=1&flowName=GlifWebSignIn&authuser';
+    const note = usageProblem(
+      `Error: Eligibility check failed: Your current account is not eligible for Antigravity.\n\nPlease verify your account in your browser to continue:\n${link}\n`,
     );
+    expect(note).toMatch(/^Google has not cleared this account/);
+    expect(note).toContain(`\n  ${link}`);
   });
 
   it("gives agy's own first line otherwise, without its Error: prefix, and nothing for no output", () => {

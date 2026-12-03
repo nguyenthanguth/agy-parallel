@@ -58,11 +58,16 @@ export interface UsageRow {
 
 /**
  * Why `agy usage` gave no quota, in one line, from what agy wrote. An account Google has not cleared for Antigravity
- * ("Eligibility check failed") is told how to clear it; anything else is agy's own first line.
+ * ("Eligibility check failed") gets agy's verification link (a new one each run), to open in a browser signed in as
+ * that account; anything else is agy's own first line.
  */
 export function usageProblem(output: string): string | undefined {
   if (/not eligible|eligibility check failed/i.test(output)) {
-    return 'Google has not cleared this account for Antigravity yet: run `agyp login <name>` and open the verification link agy shows';
+    const link = /https:\/\/accounts\.google\.com\/\S+/.exec(output)?.[0];
+    const verify = link
+      ? `open this link in a browser signed in as this account, verify, then run agyp usage again:\n  ${link}`
+      : 'run `agyp login <name>` and open the verification link agy shows';
+    return `Google has not cleared this account for Antigravity yet (agy: "not eligible for Antigravity"); ${verify}`;
   }
   const first = output
     .split(/\r?\n/)
