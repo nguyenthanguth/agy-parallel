@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { formatUsageTable, parseUsage, pickProfile, usageProblem, type Quota } from '../Usage.js';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { formatUsageTable, parseUsage, pickProfile, profileModel, usageProblem, type Quota } from '../Usage.js';
 
 const usageJson = (gemini: [number, string][], other: [number, string][] = [[1, '1970-01-01T00:00:00Z']]) =>
   JSON.stringify({
@@ -63,9 +66,9 @@ describe('formatUsageTable()', () => {
       { name: 'acc3', quota: null },
     ]);
     const lines = out.trimEnd().split('\n');
-    expect(lines[0]).toMatch(/^PROFILE\s+WEEKLY\s+5-HOUR\s+5H RESETS\s+WEEKLY RESETS$/);
+    expect(lines[0]).toMatch(/^PROFILE\s+WEEKLY\s+5-HOUR\s+5H RESETS\s+WEEKLY RESETS\s+MODEL$/);
     expect(lines[1]).toMatch(/^acc2\s+50%\s+98%/);
-    expect(lines[2]).toMatch(/^acc3\s+-\s+-\s+-\s+-$/);
+    expect(lines[2]).toMatch(/^acc3\s+-\s+-\s+-\s+-\s+-$/);
   });
 
   it('prints why a profile has no quota after the table, with its name in the advice', () => {
@@ -123,5 +126,30 @@ describe('pickProfile()', () => {
   it('is null when nothing qualifies', () => {
     expect(pickProfile([])).toBeNull();
     expect(pickProfile([c('a', q(0.9), { running: true })])).toBeNull();
+  });
+});
+
+describe('profileModel()', () => {
+  it('gives the model chosen with /model, else the last run\'s from the newest log, else agy default', async () => {
+    const cli = await mkdtemp(join(tmpdir(), 'agyp-model-'));
+    try {
+      expect(await profileModel(cli)).toBe('agy default');
+      await mkdir(join(cli, 'log'));
+      await writeFile(join(cli, 'log', 'cli-20261203_100000.log'), 'x model="gemini-4-neon-low" y');
+      await writeFile(join(cli, 'log', 'cli-20261203_110000.log'), 'a model="gemini-4-neon-high" b model="gemini-4-carbon-high" c');
+      expect(await profileModel(cli)).toBe('gemini-4-carbon-high (last run)');
+      await writeFile(join(cli, 'settings.json'), '{}');
+      expect(await profileModel(cli)).toBe('gemini-4-carbon-high (last run)');
+      await writeFile(join(cli, 'settings.json'), '{ "model": "Gemini 4 Neon (High)" }');
+      expect(await profileModel(cli)).toBe('Gemini 4 Neon (High)');
+    } finally {
+      await rm(cli, { recursive: true, force: true });
+    }
+  });
+
+  it('shows the model column in the usage table', () => {
+    const out = formatUsageTable([{ name: 'acc2', quota: q(0.5, 0.5), model: 'Gemini 4 Neon (High)' }]);
+    expect(out.split('\n')[0]).toMatch(/WEEKLY RESETS\s+MODEL$/);
+    expect(out.split('\n')[1]).toMatch(/Gemini 4 Neon \(High\)$/);
   });
 });

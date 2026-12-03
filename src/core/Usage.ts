@@ -1,3 +1,6 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 /** Quota of one model group of an account, as fractions 0..1 (null when agy did not report it). */
 export interface Quota {
   weekly: number | null;
@@ -54,6 +57,30 @@ export interface UsageRow {
   quota: Quota | null;
   /** Why there is no quota, when agy said: printed after the table. */
   note?: string;
+  /** The model the profile uses (see `profileModel`); left out, the column shows "-". */
+  model?: string;
+}
+
+/**
+ * The model a profile uses, from its agy folder (`<home>/.gemini/antigravity-cli`): the one chosen with /model
+ * (settings.json "model"), else the one its last run asked for (`model="..."` in its newest log that names one, marked
+ * "(last run)"), else "agy default".
+ */
+export async function profileModel(cliDir: string): Promise<string> {
+  try {
+    const chosen = (JSON.parse(await readFile(join(cliDir, 'settings.json'), 'utf8')) as { model?: unknown }).model;
+    if (typeof chosen === 'string' && chosen.trim()) return chosen.trim();
+  } catch {
+    // no settings, or not JSON: fall through to the logs
+  }
+  const logDir = join(cliDir, 'log');
+  const logs = (await readdir(logDir).catch(() => [] as string[])).filter(f => f.endsWith('.log')).sort().reverse();
+  for (const f of logs.slice(0, 50)) {
+    const text = await readFile(join(logDir, f), 'utf8').catch(() => '');
+    const used = [...text.matchAll(/model="([^"]+)"/g)].pop()?.[1];
+    if (used) return `${used} (last run)`;
+  }
+  return 'agy default';
 }
 
 /**
@@ -87,13 +114,14 @@ function local(iso: string | null): string {
 
 /** The table `agyp usage` prints: profile, weekly %, 5-hour %, and when each refreshes (local time). */
 export function formatUsageTable(rows: UsageRow[]): string {
-  const header = ['PROFILE', 'WEEKLY', '5-HOUR', '5H RESETS', 'WEEKLY RESETS'];
+  const header = ['PROFILE', 'WEEKLY', '5-HOUR', '5H RESETS', 'WEEKLY RESETS', 'MODEL'];
   const body = rows.map(r => [
     r.name,
     pct(r.quota?.weekly ?? null),
     pct(r.quota?.fiveHour ?? null),
     local(r.quota?.fiveHourReset ?? null),
     local(r.quota?.weeklyReset ?? null),
+    r.model ?? '-',
   ]);
   const widths = header.map((h, i) => Math.max(h.length, ...body.map(r => r[i].length)));
   const table = [header, ...body].map(r => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd()).join('\n') + '\n';

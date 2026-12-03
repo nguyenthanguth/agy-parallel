@@ -35,7 +35,7 @@ agyp app [--port N] [--no-open]  # a local page: profiles, quota, sign in, remov
 
 # Windows only
 agyp login <name>                # sign a profile in (agy's own screen; it opens the browser)
-agyp usage [name]                # quota left per profile: weekly %, 5-hour %, when each refreshes
+agyp usage [name]                # quota left per profile: weekly %, 5-hour %, when each refreshes, and its model
 agyp pick                        # the logged-in profile that is idle and has the most 5-hour quota left
 ```
 
