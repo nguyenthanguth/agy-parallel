@@ -3,7 +3,7 @@ import { readdir, readFile, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loggedInEmail, tokenPath } from '../core/TokenGuard.js';
-import { formatUsageTable, parseUsage, pickProfile, type PickCandidate, type UsageRow } from '../core/Usage.js';
+import { formatUsageTable, parseUsage, pickProfile, usageProblem, type PickCandidate, type UsageRow } from '../core/Usage.js';
 import { AgyParallelError } from '../utils/errors.js';
 import { findAgy } from '../windows/env.js';
 import { runAgy, WindowsContext } from '../windows/runner.js';
@@ -47,8 +47,11 @@ ${name} is logged in as ${now}.
 }
 
 export async function usageOf(ctx: WindowsContext, name: string): Promise<UsageRow> {
-  const r = await runAgy(ctx, name, ['usage', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] }).catch(() => null);
-  return { name, quota: r && r.code === 0 ? parseUsage(r.stdout) : null };
+  const r = await runAgy(ctx, name, ['usage', '--json'], { stdio: ['ignore', 'pipe', 'pipe'] }).catch(
+    (err: Error) => ({ code: 1, stdout: '', stderr: err.message }),
+  );
+  const quota = r.code === 0 ? parseUsage(r.stdout) : null;
+  return quota ? { name, quota } : { name, quota: null, note: usageProblem(r.stderr + '\n' + r.stdout) };
 }
 
 /** Put back the login file of every profile that lost it, so usage and pick see the profile as logged in. */

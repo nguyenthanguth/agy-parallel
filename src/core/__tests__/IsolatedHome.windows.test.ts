@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, mkdir, readFile, rm, writeFile, lstat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile, lstat, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IsolatedHome } from '../IsolatedHome.js';
@@ -50,5 +50,15 @@ describe('IsolatedHome.prepareWindows()', () => {
   it('works when the real home has no .gitconfig, and refuses a bad name', async () => {
     await expect(iso.prepareWindows('acc2')).resolves.toBe(iso.homeDir('acc2'));
     await expect(iso.prepareWindows('bad name')).rejects.toThrow();
+  });
+
+  it("keeps agy's update-check time fresh, so agy starts no background updater (a flashing console)", async () => {
+    const stamp = join(iso.homeDir('acc2'), '.gemini', 'antigravity-cli', 'last_check.timestamp');
+    await iso.prepareWindows('acc2');
+    expect(Date.now() - (await stat(stamp)).mtimeMs).toBeLessThan(60_000);
+    const old = new Date(Date.now() - 3 * 24 * 3600_000);
+    await utimes(stamp, old, old);
+    await iso.prepareWindows('acc2');
+    expect(Date.now() - (await stat(stamp)).mtimeMs).toBeLessThan(60_000);
   });
 });

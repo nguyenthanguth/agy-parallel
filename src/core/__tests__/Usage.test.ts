@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatUsageTable, parseUsage, pickProfile, type Quota } from '../Usage.js';
+import { formatUsageTable, parseUsage, pickProfile, usageProblem, type Quota } from '../Usage.js';
 
 const usageJson = (gemini: [number, string][], other: [number, string][] = [[1, '1970-01-01T00:00:00Z']]) =>
   JSON.stringify({
@@ -66,6 +66,27 @@ describe('formatUsageTable()', () => {
     expect(lines[0]).toMatch(/^PROFILE\s+WEEKLY\s+5-HOUR\s+5H RESETS\s+WEEKLY RESETS$/);
     expect(lines[1]).toMatch(/^acc2\s+50%\s+98%/);
     expect(lines[2]).toMatch(/^acc3\s+-\s+-\s+-\s+-$/);
+  });
+
+  it('prints why a profile has no quota after the table, with its name in the advice', () => {
+    const out = formatUsageTable([
+      { name: 'acc2', quota: q(0.9799, 0.4955) },
+      { name: 'acc4', quota: null, note: usageProblem('Error: Eligibility check failed: Your current account is not eligible for Antigravity.') },
+    ]);
+    expect(out).toContain('\nacc4: Google has not cleared this account for Antigravity yet: run `agyp login acc4`');
+  });
+});
+
+describe('usageProblem()', () => {
+  it('tells how to clear an account Google has not cleared for Antigravity', () => {
+    expect(usageProblem('Error: Eligibility check failed: Your current account is not eligible for Antigravity.\nhttps://accounts.google.com/...')).toMatch(
+      /^Google has not cleared this account/,
+    );
+  });
+
+  it("gives agy's own first line otherwise, without its Error: prefix, and nothing for no output", () => {
+    expect(usageProblem('\nError: Please sign in to view account usage.\nmore')).toBe('Please sign in to view account usage.');
+    expect(usageProblem('  \n')).toBeUndefined();
   });
 });
 

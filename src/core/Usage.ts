@@ -52,6 +52,23 @@ export interface UsageRow {
   name: string;
   /** null when the profile is not logged in or agy gave no usage. */
   quota: Quota | null;
+  /** Why there is no quota, when agy said: printed after the table. */
+  note?: string;
+}
+
+/**
+ * Why `agy usage` gave no quota, in one line, from what agy wrote. An account Google has not cleared for Antigravity
+ * ("Eligibility check failed") is told how to clear it; anything else is agy's own first line.
+ */
+export function usageProblem(output: string): string | undefined {
+  if (/not eligible|eligibility check failed/i.test(output)) {
+    return 'Google has not cleared this account for Antigravity yet: run `agyp login <name>` and open the verification link agy shows';
+  }
+  const first = output
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .find(l => l.length > 0);
+  return first ? first.replace(/^Error:\s*/i, '') : undefined;
 }
 
 const pct = (f: number | null): string => (f === null ? '-' : `${Math.round(f * 100)}%`);
@@ -74,7 +91,9 @@ export function formatUsageTable(rows: UsageRow[]): string {
     local(r.quota?.weeklyReset ?? null),
   ]);
   const widths = header.map((h, i) => Math.max(h.length, ...body.map(r => r[i].length)));
-  return [header, ...body].map(r => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd()).join('\n') + '\n';
+  const table = [header, ...body].map(r => r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd()).join('\n') + '\n';
+  const notes = rows.filter(r => !r.quota && r.note).map(r => `${r.name}: ${r.note!.replace('<name>', r.name)}\n`);
+  return notes.length ? table + '\n' + notes.join('') : table;
 }
 
 export interface PickCandidate {

@@ -1,4 +1,4 @@
-import { mkdir, readdir, lstat, symlink, rm, unlink, copyFile } from 'fs/promises';
+import { mkdir, readdir, lstat, symlink, rm, unlink, copyFile, utimes, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { SymlinkEngine } from './SymlinkEngine.js';
 import { AgyParallelError } from '../utils/errors.js';
@@ -58,9 +58,19 @@ export class IsolatedHome {
   async prepareWindows(name: string): Promise<string> {
     this.assertValidName(name);
     const home = this.homeDir(name);
-    await mkdir(join(home, '.gemini', 'antigravity-cli'), { recursive: true });
+    const cli = join(home, '.gemini', 'antigravity-cli');
+    await mkdir(cli, { recursive: true });
     await copyFile(join(this.realHome, '.gitconfig'), join(home, '.gitconfig'), 1 /* COPYFILE_EXCL */).catch(err => {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT' && (err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    });
+    // agy starts a background update check (`agy.exe --bg-updater`, in a console window of its own that flashes on the
+    // screen) when this file is old, even with AGY_CLI_DISABLE_AUTO_UPDATE=1. A fresh time skips the check; agy itself
+    // is shared by every profile and is updated by the user, so a profile never needs to update it.
+    const stamp = join(cli, 'last_check.timestamp');
+    const now = new Date();
+    await utimes(stamp, now, now).catch(async err => {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      await writeFile(stamp, '');
     });
     return home;
   }
