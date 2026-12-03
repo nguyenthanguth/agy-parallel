@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import { execCommand, listCommand, removeCommand, doctorCommand } from '../commands/exec.js';
-import { loginCommand, usageCommand, pickCommand } from '../commands/windows-cli.js';
+import { loginCommand, logoutCommand, usageCommand, pickCommand } from '../commands/windows-cli.js';
 import { appCommand } from '../commands/app.js';
 
 import { createRequire } from 'node:module';
@@ -33,6 +33,11 @@ program
   .command('login <name>')
   .description('Windows: sign in profile <name> in agy')
   .action(loginCommand);
+
+program
+  .command('logout <name>')
+  .description('Windows: sign profile <name> out (its login file and agyp\'s backup of it); its history is kept')
+  .action(logoutCommand);
 
 program
   .command('usage [name]')

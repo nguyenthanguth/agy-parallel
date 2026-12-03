@@ -6,7 +6,8 @@ export type ErrorCode =
   | 'ERR_DIR_NOT_FOUND'
   | 'ERR_WINDOWS_ONLY'
   | 'ERR_NO_FREE_PROFILE'
-  | 'ERR_UNSAFE_ENV';
+  | 'ERR_UNSAFE_ENV'
+  | 'ERR_PROFILE_BUSY';
 
 const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_AGY_NOT_FOUND: "`agy` không tìm thấy trong PATH. Cài đặt `agy` và đảm bảo nó có trong PATH.",
@@ -17,6 +18,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ERR_WINDOWS_ONLY: "`agyp {command}` is for Windows. On macOS and Linux use `agyp exec <name>`; the first run asks you to sign in.",
   ERR_NO_FREE_PROFILE: 'No profile is logged in, idle and reporting its quota. See `agyp usage` and `agyp list`.',
   ERR_UNSAFE_ENV: 'Refusing to start agy: the environment for profile {name} lacks {what}. Without it agy could use your real Windows login (Credential Manager).',
+  ERR_PROFILE_BUSY: 'Profile {name} has {jobs} job(s) running: let them finish (see `agyp list`) before you {action}.',
 };
 
 export class AgyParallelError extends Error {

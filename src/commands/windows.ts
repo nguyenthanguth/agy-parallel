@@ -116,6 +116,23 @@ export async function winList(ctx: WindowsContext): Promise<void> {
   }
 }
 
+/**
+ * `agyp logout <name>` on Windows: deletes the profile's login file and the backup agyp keeps of it (or the next run
+ * would put the backup back), and keeps its history. Refused while a job of the profile runs. False when it was not
+ * logged in.
+ */
+export async function winLogout(ctx: WindowsContext, name: string): Promise<boolean> {
+  ctx.iso.assertValidName(name);
+  if (!(await ctx.iso.exists(name))) throw new AgyParallelError('ERR_HOME_NOT_FOUND', { name });
+  const jobs = (await ctx.jobs.running(name)).length;
+  if (jobs > 0) throw new AgyParallelError('ERR_PROFILE_BUSY', { name, jobs: String(jobs), action: 'log it out' });
+  const token = tokenPath(ctx.iso.homeDir(name));
+  const was = existsSync(token) || existsSync(ctx.guard.backupPath(name));
+  await rm(token, { force: true });
+  await rm(ctx.guard.backupPath(name), { force: true });
+  return was;
+}
+
 /** `agyp remove <name> --yes` on Windows: the profile, its login backup and its job records. */
 export async function winRemove(ctx: WindowsContext, name: string): Promise<void> {
   await rm(ctx.stateDir(name), { recursive: true, force: true });
